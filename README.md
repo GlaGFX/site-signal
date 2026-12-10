@@ -30,12 +30,12 @@ Peer dependencies: `next >= 15`, `react >= 19`. No runtime dependencies.
    pnpm add github:GlaGFX/site-signal#v1.0.0
    ```
 
-2. **Set environment variables** on the hosting project (server-only, never `NEXT_PUBLIC_`):
+2. **Set both environment variables** on the hosting project (server-only, never `NEXT_PUBLIC_`):
 
    | Variable | Required | What it is |
    | --- | --- | --- |
    | `GFX_SITE_KEY` | yes | The site's ingest key (`gfxs_...`). Unset = tracking off. |
-   | `GFX_SIGNAL_SALT` | recommended | Long random secret for cookieless ids (`openssl rand -base64 32`). Falls back to the site key. |
+   | `GFX_SIGNAL_SALT` | yes | Random secret, at least 32 characters, for cookieless ids (`openssl rand -base64 32`). Separate from the site key, which is never used for this. If unset, each server instance makes its own random secret and cookieless counts get split across instances. |
    | `GFX_SIGNAL_ENDPOINT` | no | Override the collector URL (e.g. a staging collector). |
 
 3. **Add the collector route** at `app/api/gfx/e/route.ts`:
@@ -97,7 +97,7 @@ Peer dependencies: `next >= 15`, `react >= 19`. No runtime dependencies.
 | --- | --- |
 | `siteKey` | `process.env.GFX_SITE_KEY` |
 | `endpoint` | `process.env.GFX_SIGNAL_ENDPOINT`, then `https://app.glasgowgfx.com/api/integrations/sites/events` |
-| `hmacSecret` | `process.env.GFX_SIGNAL_SALT`, then the site key |
+| `hmacSecret` | `process.env.GFX_SIGNAL_SALT` (>= 32 chars); never the site key. Unset = random per-process secret, with one warning |
 | `consentCookie` | `"gfx_consent"` |
 | `readConsent(request)` | reads `consentCookie` |
 | `allowedHosts` | `[]` (the request's own host is always allowed) |

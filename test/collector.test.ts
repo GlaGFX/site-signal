@@ -338,3 +338,42 @@ describe("bot filter", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 });
+
+describe("HMAC secret", () => {
+  it("never uses the site key as the HMAC secret", async () => {
+    const { cookielessIds } = await import("../src/ids.js");
+    const { resetProcessSecret } = await import("../src/collector.js");
+    vi.stubEnv("GFX_SIGNAL_SALT", "");
+    resetProcessSecret();
+    const fetchMock = okFetch();
+    const { POST } = createCollectorRoute({ siteKey: KEY, fetchImpl: fetchMock, now: () => NOW });
+    await POST(makeRequest());
+    const [e] = forwarded(fetchMock).events;
+    const withKey = await cookielessIds(KEY, { ip: "203.0.113.5", userAgent: UA, host: new URL(SITE).host }, NOW);
+    expect(e!.visitor_id).not.toBe(withKey.visitorId);
+    expect(e!.visitor_id).toMatch(/^cl_/);
+    expect(vi.mocked(console.warn).mock.calls.some(([m]) => String(m).includes("GFX_SIGNAL_SALT is not set"))).toBe(true);
+  });
+
+  it("without GFX_SIGNAL_SALT the random secret is stable within the process", async () => {
+    const { resetProcessSecret } = await import("../src/collector.js");
+    vi.stubEnv("GFX_SIGNAL_SALT", "");
+    resetProcessSecret();
+    const fetchMock = okFetch();
+    const { POST } = createCollectorRoute({ siteKey: KEY, fetchImpl: fetchMock, now: () => NOW });
+    await POST(makeRequest());
+    await POST(makeRequest());
+    expect(forwarded(fetchMock, 1).events[0]!.visitor_id).toBe(forwarded(fetchMock, 0).events[0]!.visitor_id);
+  });
+
+  it("uses GFX_SIGNAL_SALT when set, and warns when it is shorter than 32 characters", async () => {
+    const { cookielessIds } = await import("../src/ids.js");
+    vi.stubEnv("GFX_SIGNAL_SALT", "short-salt");
+    const fetchMock = okFetch();
+    const { POST } = createCollectorRoute({ siteKey: KEY, fetchImpl: fetchMock, now: () => NOW });
+    await POST(makeRequest());
+    const expected = await cookielessIds("short-salt", { ip: "203.0.113.5", userAgent: UA, host: new URL(SITE).host }, NOW);
+    expect(forwarded(fetchMock).events[0]!.visitor_id).toBe(expected.visitorId);
+    expect(vi.mocked(console.warn).mock.calls.some(([m]) => String(m).includes("shorter than 32"))).toBe(true);
+  });
+});

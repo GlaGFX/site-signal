@@ -24,7 +24,7 @@ export interface CollectorOptions {
   siteKey?: string;
   /** Collector URL. Default: process.env.GFX_SIGNAL_ENDPOINT, then the Glasgow GFX endpoint. */
   endpoint?: string;
-  /** Secret for cookieless ids. Default: process.env.GFX_SIGNAL_SALT, falling back to the site key. */
+  /** Secret (>= 32 chars) for cookieless ids. Default: process.env.GFX_SIGNAL_SALT; never the site key. */
   hmacSecret?: string;
   /** Cookie the site's consent banner writes. Default "gfx_consent". Ignored when readConsent is given. */
   consentCookie?: string;
@@ -184,12 +184,40 @@ export function enrichEvent(raw: BrowserEvent, identity: Identity, allowedHosts:
   return event;
 }
 
+let processSecret: string | null = null;
+
+/**
+ * The pseudonymisation secret for cookieless ids. Never the site key: the ingest
+ * credential must not double as the HMAC secret. Without GFX_SIGNAL_SALT, a random
+ * secret is made once per process, so ids are only stable within one instance.
+ */
+export function resolveHmacSecret(explicit?: string): string {
+  const configured = explicit || process.env.GFX_SIGNAL_SALT;
+  if (configured) {
+    if (configured.length < 32) warnOnce("short-salt", "[site-signal] GFX_SIGNAL_SALT is shorter than 32 characters");
+    return configured;
+  }
+  if (!processSecret) {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    processSecret = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    warnOnce(
+      "no-salt",
+      "[site-signal] GFX_SIGNAL_SALT is not set; using a random per-process secret, so cookieless ids won't be stable across instances",
+    );
+  }
+  return processSecret;
+}
+
+/** Test helper. */
+export function resetProcessSecret(): void {
+  processSecret = null;
+}
+
 function resolveConfig(options: CollectorOptions) {
-  const siteKey = options.siteKey ?? process.env.GFX_SITE_KEY ?? "";
   return {
-    siteKey,
+    siteKey: options.siteKey ?? process.env.GFX_SITE_KEY ?? "",
     endpoint: options.endpoint ?? process.env.GFX_SIGNAL_ENDPOINT ?? DEFAULT_ENDPOINT,
-    secret: options.hmacSecret ?? process.env.GFX_SIGNAL_SALT ?? siteKey,
   };
 }
 
@@ -249,7 +277,7 @@ export function createCollectorRoute(options: CollectorOptions = {}) {
       headers.append("Set-Cookie", serializeCookie(VISITOR_COOKIE, identity.visitorId, { maxAge: VISITOR_MAX_AGE, secure: true }));
       headers.append("Set-Cookie", serializeCookie(SESSION_COOKIE, identity.sessionId, { maxAge: SESSION_MAX_AGE, secure: true }));
     } else {
-      const ids = await cookielessIds(config.secret, { ip: clientIp(request), userAgent, host: requestHost(request) }, now);
+      const ids = await cookielessIds(resolveHmacSecret(options.hmacSecret), { ip: clientIp(request), userAgent, host: requestHost(request) }, now);
       identity = { ...ids, consent: "denied", marketing: false };
       // Consent withdrawn: expire any cookies left from when it was given.
       for (const name of [VISITOR_COOKIE, SESSION_COOKIE]) {

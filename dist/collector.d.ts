@@ -5,7 +5,7 @@ export interface CollectorOptions {
     siteKey?: string;
     /** Collector URL. Default: process.env.GFX_SIGNAL_ENDPOINT, then the Glasgow GFX endpoint. */
     endpoint?: string;
-    /** Secret for cookieless ids. Default: process.env.GFX_SIGNAL_SALT, falling back to the site key. */
+    /** Secret (>= 32 chars) for cookieless ids. Default: process.env.GFX_SIGNAL_SALT; never the site key. */
     hmacSecret?: string;
     /** Cookie the site's consent banner writes. Default "gfx_consent". Ignored when readConsent is given. */
     consentCookie?: string;
@@ -44,6 +44,14 @@ interface Identity {
 }
 /** Turn one browser event into a contract v1 event, or null to drop it. */
 export declare function enrichEvent(raw: BrowserEvent, identity: Identity, allowedHosts: Set<string>, now: Date): SignalEvent | null;
+/**
+ * The pseudonymisation secret for cookieless ids. Never the site key: the ingest
+ * credential must not double as the HMAC secret. Without GFX_SIGNAL_SALT, a random
+ * secret is made once per process, so ids are only stable within one instance.
+ */
+export declare function resolveHmacSecret(explicit?: string): string;
+/** Test helper. */
+export declare function resetProcessSecret(): void;
 /**
  * Next.js App Router handler for the same-origin collector, e.g. app/api/gfx/e/route.ts:
  *
