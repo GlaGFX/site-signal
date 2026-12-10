@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useRef } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation.js";
 import { gfxConversion, setCollectorPath, trackForm, trackPageview } from "./send.js";
 
 declare global {

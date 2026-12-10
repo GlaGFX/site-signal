@@ -1,7 +1,7 @@
 "use client";
 import { jsx as _jsx } from "react/jsx-runtime";
 import { Suspense, useEffect, useRef } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation.js";
 import { gfxConversion, setCollectorPath, trackForm, trackPageview } from "./send.js";
 const IGNORE_SELECTOR = "[data-gfx-ignore]";
 function formIdOf(form) {
