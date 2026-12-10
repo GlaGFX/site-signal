@@ -1,0 +1,4 @@
+minimumReleaseAgeExclude:
+  - '@types/node@24.19.5'
+  - jsdom@31.1.0
+  - lru-cache@11.6.0
